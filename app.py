@@ -20,7 +20,7 @@ comments.json (комментарии к виджетам), chat.json (сооб�
 Аналитика: страница как раньше; новая выгрузка — одна кнопка «Скачать аналитику в Excel» (лист «Статус по
 дням» и лист «Примерный объём» — план по магазинам на 7 дней вперёд).
 Погода в Ташкенте (OpenWeather): карточка при наведении на дату вверху; фон верхней строки — анимация погоды
-(солнце / облака / дождь) и осенние листья.
+(солнце / облака / дождь) и новогодний декор: снежинки, мерцающая гирлянда и сугроб.
 Модель склада 3D: клик по «Данные актуальные» в боковом меню (Three.js, зум колёсиком/щипком, поворот, сдвиг). Внутри здания
 мезонин с ячеечным хранением (5 этажей = зоны 1M1…5M1 из Magnit Stock: заполнение, пустота, штуки, резерв, поиск ячейки,
 подсказка при наведении, Excel с пустыми ячейками); на мезонине только сборка (операторы с тележками). Впереди мезонина —
@@ -1694,10 +1694,29 @@ def fx_mode() -> str:
     return "sun" if m == "clear" else "cloud"
 
 
-def _leaf_uri(fill: str) -> str:
-    svg = ("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M12 1.5C5.5 7.5 4.2 14.5 12 22.5"
-           f"C19.8 14.5 18.5 7.5 12 1.5Z' fill='{fill}'/><path d='M12 4.5V22M12 11l-3.2-2.6M12 14.5l3.4-2.8M12 17.8"
-           "L8.8 15.4' stroke='rgba(80,30,10,.55)' stroke-width='.8' fill='none' stroke-linecap='round'/></svg>")
+def _flake_g(kind: int, color: str) -> str:
+    """Снежинка (viewBox -12..12): 0 — с веточками, 1 — звёздочка-кристалл, 2 — пушистая с кружочками."""
+    if kind == 0:
+        arm = "<path d='M0 0V-10.5M0 -4.5l-2.6 -2.4M0 -4.5l2.6 -2.4M0 -7.8l-1.8 -1.7M0 -7.8l1.8 -1.7'/>"
+    elif kind == 1:
+        arm = "<path d='M0 0V-10.5M-1.6 -6.5L0 -9l1.6 2.5'/>"
+    else:
+        arm = "<path d='M0 0V-9M0 -5.5l-2.2 -1.6M0 -5.5l2.2 -1.6'/><circle cx='0' cy='-10.2' r='1.2' fill='" + color + "'/>"
+    arms = "".join(f"<g transform='rotate({a})'>{arm}</g>" for a in range(0, 360, 60))
+    core = "<circle r='1.6' fill='" + color + "'/>" if kind != 1 else "<path d='M0 -2.4L2.1 -1.2V1.2L0 2.4L-2.1 1.2V-1.2Z' fill='" + color + "'/>"
+    return (f"<g stroke='{color}' stroke-width='1.25' stroke-linecap='round' stroke-linejoin='round' fill='none'>"
+            f"{arms}{core}</g>")
+
+
+def _flake_uri(kind: int, color: str) -> str:
+    svg = f"<svg xmlns='http://www.w3.org/2000/svg' viewBox='-12 -12 24 24'>{_flake_g(kind, color)}</svg>"
+    return "data:image/svg+xml;utf8," + quote(svg, safe="")
+
+
+def _garland_uri(color: str) -> str:
+    """Провод гирлянды: провисающие дуги, плитка 120×30 (лампочки — отдельными элементами)."""
+    svg = ("<svg xmlns='http://www.w3.org/2000/svg' width='120' height='30' viewBox='0 0 120 30'>"
+           f"<path d='M0 4Q30 22 60 4Q90 22 120 4' stroke='{color}' stroke-width='1.6' fill='none'/></svg>")
     return "data:image/svg+xml;utf8," + quote(svg, safe="")
 
 
@@ -1719,20 +1738,20 @@ def _rain_uri(w: int, h: int, n: int, color: str, seed: int) -> str:
     return "data:image/svg+xml;utf8," + quote(svg, safe="")
 
 
-def _leaf_tile_uri(w: int, h: int, n: int, seed: int) -> str:
-    """Плитка w×h с n осенними листьями разного цвета, размера и поворота."""
+def _snow_tile_uri(w: int, h: int, n: int, seed: int, color: str) -> str:
+    """Плитка w×h со снежинками разной формы, размера и поворота + мелкие снежные крупинки."""
     import random as _rnd
     r = _rnd.Random(seed)
-    cols = ["#E8872B", "#C9452C", "#E5B23A", "#A8582B", "#D1632A"]
-    leaves = ""
+    g = ""
     for i in range(n):
-        s_ = r.uniform(0.55, 1.0)
+        s_ = r.uniform(0.45, 1.0)
         x, y = r.uniform(16, w - 16), r.uniform(16, h - 16)
-        leaves += (f"<g transform='translate({x:.0f} {y:.0f}) rotate({r.randint(0, 359)}) scale({s_:.2f})'>"
-                   f"<path d='M0 -11C-6.5 -5 -7.8 2 0 10C7.8 2 6.5 -5 0 -11Z' fill='{cols[i % 5]}'/>"
-                   "<path d='M0 -8V10M0 -1l-3.2 -2.6M0 2.5l3.4 -2.8' stroke='rgba(80,30,10,.55)' stroke-width='.8' "
-                   "fill='none' stroke-linecap='round'/></g>")
-    svg = f"<svg xmlns='http://www.w3.org/2000/svg' width='{w}' height='{h}' viewBox='0 0 {w} {h}'>{leaves}</svg>"
+        g += (f"<g transform='translate({x:.0f} {y:.0f}) rotate({r.randint(0, 59)}) scale({s_:.2f})' "
+              f"opacity='{r.uniform(.55, 1):.2f}'>{_flake_g(i % 3, color)}</g>")
+    for _ in range(n * 3):
+        g += (f"<circle cx='{r.uniform(2, w - 2):.0f}' cy='{r.uniform(2, h - 2):.0f}' r='{r.uniform(.8, 2.1):.1f}' "
+              f"fill='{color}' opacity='{r.uniform(.35, .8):.2f}'/>")
+    svg = f"<svg xmlns='http://www.w3.org/2000/svg' width='{w}' height='{h}' viewBox='0 0 {w} {h}'>{g}</svg>"
     return "data:image/svg+xml;utf8," + quote(svg, safe="")
 
 
@@ -1750,22 +1769,22 @@ def _cloud_tile_uri(w: int, h: int, fill: str, seed: int) -> str:
 
 
 def sidebar_fx_css(dark: bool, mode: str, night: bool) -> str:
-    """Фон всей боковой панели: погода (солнце / облака / дождь) + осенние листья. Два слоя-псевдоэлемента
-    (::before — листья, ::after — погода) под содержимым панели; двигаются через transform.
+    """Фон всей боковой панели: погода (солнце / облака / дождь) + новогодний снегопад. Два слоя-псевдоэлемента
+    (::before — снег, ::after — погода) под содержимым панели; двигаются через transform.
     Меню, кнопки и размеры панели не меняются."""
     cloud_fill = "#9FB0DA" if dark else "#8EA3CF"
     rain_c = "#9DB8FF" if dark else "#5B7FD1"
     wash = {"sun": ("rgba(255,190,90,%s)" % (".16" if dark else ".30"), "rgba(255,120,150,%s)" % (".05" if dark else ".08")),
             "cloud": ("rgba(110,140,215,%s)" % (".14" if dark else ".16"), "rgba(150,120,215,%s)" % (".05" if dark else ".07")),
             "rain": ("rgba(70,100,175,%s)" % (".24" if dark else ".20"), "rgba(90,80,160,%s)" % (".08" if dark else ".08"))}[mode]
-    leaf = _leaf_tile_uri(300, 600, 9, 5)
+    leaf = _snow_tile_uri(300, 600, 12, 5, "#EAF4FF" if dark else "#6F9BDA")
     css = """
 section[data-testid="stSidebar"] { clip-path:inset(0); background-image:linear-gradient(180deg, $w1 0%, $w2 55%, transparent 100%) !important; }
 section[data-testid="stSidebar"] [data-testid="stSidebarContent"] { position:relative; z-index:1; }
-section[data-testid="stSidebar"]::before { content:""; position:absolute; left:-300px; right:0; top:-600px; bottom:0; z-index:0;
-  pointer-events:none; background:url("$leaf") 0 0/300px 600px repeat; opacity:.85; animation:sbleaf 46s linear infinite; }
+section[data-testid="stSidebar"]::before { content:""; position:absolute; left:0; right:-300px; top:-600px; bottom:0; z-index:0;
+  pointer-events:none; background:url("$leaf") 0 0/300px 600px repeat; opacity:$snow_op; animation:sbleaf 40s linear infinite; }
 section[data-testid="stSidebar"]::after { content:""; position:absolute; z-index:0; pointer-events:none; $after }
-@keyframes sbleaf { to { transform:translate(300px, 600px); } }
+@keyframes sbleaf { to { transform:translate(-300px, 600px); } }
 @keyframes sbcloud { to { transform:translate(600px, 0); } }
 @keyframes sbrain { to { transform:translate(-120px, 480px); } }
 @keyframes sbspin { to { transform:rotate(360deg); } }
@@ -1786,13 +1805,22 @@ section[data-testid="stSidebar"]::after { content:""; position:absolute; z-index
         after_css = (f"left:0; right:-120px; top:-480px; bottom:0; opacity:{'.55' if dark else '.50'}; "
                      f"background:url(\"{_rain_uri(120, 480, 22, rain_c, 3)}\") 0 0/120px 480px repeat; "
                      "animation:sbrain 2.6s linear infinite;")
-    return Template(css).safe_substitute(w1=wash[0], w2=wash[1], leaf=leaf, after=after_css)
+    return Template(css).safe_substitute(w1=wash[0], w2=wash[1], leaf=leaf, after=after_css, snow_op=".75" if dark else ".55")
+
+
+def _drift_uri(fill: str, edge: str) -> str:
+    """Сугроб: волнистая снежная полоса, плитка 240×16."""
+    d = "M0 16V9Q20 2 45 7T95 6T150 8T200 5T240 9V16Z"
+    svg = ("<svg xmlns='http://www.w3.org/2000/svg' width='240' height='16' viewBox='0 0 240 16'>"
+           f"<path d='{d}' fill='{fill}'/><path d='M0 9Q20 2 45 7T95 6T150 8T200 5T240 9' stroke='{edge}' "
+           "stroke-width='1' fill='none' opacity='.8'/></svg>")
+    return "data:image/svg+xml;utf8," + quote(svg, safe="")
 
 
 def fx_css(dark: bool) -> str:
-    """Анимированный фон верхней панели: погода (солнце / облака / дождь) + осенние листья. Только фон: кнопки и
+    """Анимированный фон верхней панели: погода (солнце / облака / дождь) + новогодний декор (снег, гирлянда, сугроб). Только фон: кнопки и
     виджеты не сдвигаются (слой абсолютный, под ними), на телефоне та же анимация, при «уменьшить движение» — статично."""
-    leaf = ["#E8872B", "#C9452C", "#E5B23A", "#A8582B", "#D1632A"]
+    flake_c = "#F2F8FF" if dark else "#6F9BDA"
     cloud_fill = "#9FB0DA" if dark else "#8EA3CF"
     cloud_op = ".16" if dark else ".30"
     rain_c = "#9DB8FF" if dark else "#5B7FD1"
@@ -1827,16 +1855,28 @@ def fx_css(dark: bool) -> str:
 .fx-rain.r2 { background-image:url("$rain2"); background-size:80px 320px; opacity:.35; animation:fxrain2 1.7s linear infinite; }
 @keyframes fxrain1 { to { background-position:-120px 480px; } }
 @keyframes fxrain2 { to { background-position:-80px 320px; } }
-/* осенние листья: падают и покачиваются */
+/* новогодний декор: снежинки падают, кружатся и покачиваются */
 .fx-lf { position:absolute; top:-18px; width:var(--s); height:var(--s); animation:fxfall var(--d) linear infinite;
   animation-delay:var(--dl); opacity:.0; }
 .fx-lf::before { content:""; position:absolute; inset:0; background:var(--img) center/contain no-repeat;
-  filter:drop-shadow(0 1px 1px rgba(0,0,0,.25)); animation:fxsway var(--sd) ease-in-out infinite alternate;
+  filter:drop-shadow(0 0 2px $flake_glow); animation:fxsway var(--sd) ease-in-out infinite alternate;
   animation-delay:var(--dl); }
-@keyframes fxfall { 0% { top:-18px; opacity:0; transform:translateX(0); } 10% { opacity:.9; }
-  90% { opacity:.9; } 100% { top:104%; opacity:0; transform:translateX(var(--wd)); } }
-@keyframes fxsway { from { transform:translateX(-7px) rotate(-55deg); } to { transform:translateX(7px) rotate(65deg); } }
-@media (max-width:560px) { .fx-lf.m { display:none; } .fx-sun-core { left:-60px; } }
+@keyframes fxfall { 0% { top:-18px; opacity:0; transform:translateX(0); } 10% { opacity:.95; }
+  85% { opacity:.95; } 100% { top:104%; opacity:0; transform:translateX(var(--wd)); } }
+@keyframes fxsway { from { transform:translateX(-6px) rotate(-90deg); } to { transform:translateX(6px) rotate(90deg); } }
+/* гирлянда: провод с провисами + лампочки, мерцающие по очереди */
+.fx-wire { position:absolute; left:0; right:0; top:-2px; height:30px; background:url("$wire") 0 0/120px 30px repeat-x; opacity:.75; }
+.fx-bulb { position:absolute; width:7px; height:10px; margin-left:-3.5px; border-radius:50% 50% 45% 45%;
+  background:var(--c); box-shadow:0 0 6px 1px var(--c), 0 0 14px 3px var(--c);
+  animation:fxtw 1.8s ease-in-out infinite; animation-delay:var(--dl); }
+.fx-bulb::before { content:""; position:absolute; left:1.5px; top:-3px; width:4px; height:3.5px; border-radius:1px; background:$cap; }
+@keyframes fxtw { 0%,100% { opacity:1; filter:brightness(1.15); } 50% { opacity:.28; box-shadow:0 0 2px 0 var(--c); filter:brightness(.8); } }
+/* сугроб у нижнего края + искорки на нём */
+.fx-drift { position:absolute; left:0; right:0; bottom:-1px; height:16px; background:url("$drift") 0 100%/240px 16px repeat-x; opacity:$drift_op; }
+.fx-spark { position:absolute; bottom:5px; width:3px; height:3px; border-radius:50%; background:#fff;
+  box-shadow:0 0 4px 1px rgba(255,255,255,.9); animation:fxspark 2.6s ease-in-out infinite; animation-delay:var(--dl); opacity:0; }
+@keyframes fxspark { 0%,100% { opacity:0; transform:scale(.4); } 50% { opacity:1; transform:scale(1.2); } }
+@media (max-width:560px) { .fx-lf.m, .fx-bulb.m { display:none; } .fx-sun-core { left:-60px; } }
 @media (prefers-reduced-motion:reduce) { .tb-fx *, .tb-fx *::before { animation:none !important; } .fx-lf { opacity:.7; top:30%; } }
 .tb-right .wxd { position:relative; cursor:pointer; outline:none; }
 .tb-right .wxd::after { content:""; position:absolute; left:-24px; right:-24px; top:100%; height:16px; }
@@ -1863,10 +1903,13 @@ def fx_css(dark: bool) -> str:
 """
     css = Template(css).safe_substitute(
         P, cloud_uri=_cloud_uri(cloud_fill), cloud_op=cloud_op, rain1=_rain_uri(120, 480, 15, rain_c, 3),
-        rain2=_rain_uri(80, 320, 9, rain_c, 8),
+        rain2=_rain_uri(80, 320, 9, rain_c, 8), wire=_garland_uri("#4E6A4A" if dark else "#3F5B3B"),
+        cap="#C9B27A" if dark else "#A88F52", flake_glow="rgba(200,225,255,.85)" if dark else "rgba(60,100,170,.35)",
+        drift=_drift_uri("#EEF5FF" if dark else "#FFFFFF", "#B9D0F0" if dark else "#9FBDE6"),
+        drift_op=".55" if dark else ".9",
         sun_a=".30" if dark else ".34", sun_b=".10" if dark else ".14", cl_a=".16" if dark else ".14",
         cl_b=".08" if dark else ".07", rn_a=".28" if dark else ".16", rn_b=".12" if dark else ".08")
-    leaves = "".join(f".fx-lf.k{i} {{ --img:url(\"{_leaf_uri(c)}\"); }}\n" for i, c in enumerate(leaf))
+    leaves = "".join(f".fx-lf.k{i} {{ --img:url(\"{_flake_uri(i % 3, flake_c)}\"); }}\n" for i in range(5))
     hr_ = datetime.now(TZ).hour
     side = sidebar_fx_css(dark, fx_mode(), hr_ < 6 or hr_ >= 19)
     search = Template("""
@@ -1898,11 +1941,22 @@ def fx_html() -> str:
         for i, (top, h, d, dl) in enumerate([(-10, 40, 90, -20), (6, 30, 120, -75)]):
             parts.append(f"<i class='fx-cl' style='top:{top}px;width:{int(h * 2)}px;height:{h}px;--d:{d}s;--dl:{dl}s'></i>")
     r = _rnd.Random(11)
-    for i in range(11):
-        size, dur = r.randint(12, 20), r.uniform(7, 13)
-        parts.append(f"<i class='fx-lf k{i % 5}{' m' if i > 6 else ''}' style='left:{3 + i * 8.7 + r.uniform(-3, 3):.1f}%;"
-                     f"--s:{size}px;--d:{dur:.1f}s;--dl:-{r.uniform(0, dur):.1f}s;--sd:{r.uniform(1.6, 3):.1f}s;"
-                     f"--wd:{r.randint(-40, 60)}px'></i>")
+    parts.append("<div class='fx-drift'></div>")
+    for i in range(7):
+        parts.append(f"<i class='fx-spark' style='left:{6 + i * 14 + r.uniform(-4, 4):.1f}%;--dl:-{r.uniform(0, 2.6):.1f}s'></i>")
+    for i in range(14):
+        size, dur = r.randint(9, 19), r.uniform(8, 15)
+        parts.append(f"<i class='fx-lf k{i % 5}{' m' if i > 7 else ''}' style='left:{2 + i * 7 + r.uniform(-3, 3):.1f}%;"
+                     f"--s:{size}px;--d:{dur:.1f}s;--dl:-{r.uniform(0, dur):.1f}s;--sd:{r.uniform(2.2, 4):.1f}s;"
+                     f"--wd:{r.randint(-35, 35)}px'></i>")
+    # гирлянда: лампочки в нижних точках провода (провод — плитка 120px, провис по центру каждой дуги)
+    parts.append("<div class='fx-wire'></div>")
+    bulbs = ["#FF4D5E", "#FFC93C", "#3DDC84", "#4DA3FF", "#C77DFF"]
+    for i in range(56):
+        x = 15 + i * 30
+        y = 7
+        parts.append(f"<i class='fx-bulb{' m' if x > 420 else ''}' style='left:{x}px;top:{y + 2}px;--c:{bulbs[i % 5]};"
+                     f"--dl:-{(i * 0.37) % 1.8:.2f}s'></i>")
     parts.append("</div>")
     return "".join(parts)
 
@@ -6481,7 +6535,7 @@ with st.sidebar:
 
 # ── верхняя панель ──
 with st.container(key="topbar"):
-    # анимированный фон (погода + листья) под виджетами; стили и разметка в одном абсолютном слое — высоту панели не меняет
+    # анимированный фон (погода + новогодний декор) под виджетами; стили и разметка в одном абсолютном слое — высоту панели не меняет
     st.markdown("<style>" + fx_css(bool(st.session_state.dark)) + "</style>" + fx_html(), unsafe_allow_html=True)
     tb0, tb1, tb2, tb3 = st.columns([1.5, 4.3, 3.4, .55], vertical_alignment="center")
     with tb0:
